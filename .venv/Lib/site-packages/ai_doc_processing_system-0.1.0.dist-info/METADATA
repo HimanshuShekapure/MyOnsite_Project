@@ -1,0 +1,7 @@
+Metadata-Version: 2.4
+Name: ai-doc-processing-system
+Version: 0.1.0
+Summary: Production-grade AI-powered document processing platform
+Requires-Python: >=3.9
+Dynamic: requires-python
+Dynamic: summary

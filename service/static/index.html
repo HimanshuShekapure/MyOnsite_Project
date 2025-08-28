@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Document Processing</title>
+  <style>
+    :root {
+      --bg: #f7f7f9; --fg: #111827; --muted: #6b7280; --card: #ffffff; --border: #e5e7eb; --accent: #111827; --badge-bg: #eef2ff; --badge-fg: #3730a3; --pre-bg: #f9fafb;
+    }
+    body.dark { --bg: #0b0f14; --fg: #e5e7eb; --muted: #94a3b8; --card: #0f1720; --border: #1f2937; --accent: #2563eb; --badge-bg: #1e293b; --badge-fg: #93c5fd; --pre-bg: #0b1220; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; color: var(--fg); background: radial-gradient(1200px 600px at 10% -10%, rgba(37,99,235,.08), transparent), var(--bg); }
+    .wrap { max-width: 1100px; margin: 32px auto; padding: 0 16px; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .title { display: flex; gap: 10px; align-items: center; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--badge-bg); color: var(--badge-fg); font-size: 12px; }
+    .toggle { display: inline-flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.06); padding: 20px; max-width: 1100px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0; }
+    label { display: block; margin: 12px 0 6px; font-weight: 600; }
+    input[type="file"], select { padding: 8px; background: var(--card); color: var(--fg); border: 1px solid var(--border); border-radius: 8px; }
+    button { background: var(--accent); color: #fff; padding: 10px 16px; border-radius: 8px; border: none; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    .row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+    .result { margin-top: 12px; white-space: pre-wrap; background: var(--pre-bg); border: 1px solid var(--border); padding: 12px; border-radius: 8px; max-height: 260px; overflow: auto; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 1024px) { .grid { grid-template-columns: 1fr; } }
+    .muted { color: var(--muted); font-size: 12px; }
+    .dropzone { margin-top: 8px; border: 2px dashed var(--border); border-radius: 12px; padding: 20px; text-align: center; color: var(--muted); background: linear-gradient(180deg, rgba(37,99,235,.05), transparent); cursor: pointer; }
+    .dropzone.drag { border-color: var(--accent); background: linear-gradient(180deg, rgba(37,99,235,.12), transparent); color: var(--fg); }
+    .progress { height: 4px; width: 100%; background: var(--border); border-radius: 999px; overflow: hidden; margin-top: 10px; display: none; }
+    .progress > span { display: block; height: 100%; width: 40%; background: var(--accent); border-radius: 999px; animation: indet 1.2s infinite; }
+    @keyframes indet { 0%{ transform: translateX(-100%);} 50%{ transform: translateX(20%);} 100%{ transform: translateX(200%);} }
+    .kpi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+    .kpi .item { background: var(--pre-bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 12px; color: var(--muted); }
+  </style>
+  <script>
+    async function submitForm(ev) {
+      ev.preventDefault();
+      const fileInput = document.getElementById('file');
+      const langSel = document.getElementById('lang');
+      const btn = document.getElementById('submitBtn');
+      const out = document.getElementById('output');
+      const prog = document.getElementById('progress');
+      if (!fileInput.files.length) {
+        alert('Choose a document first.');
+        return;
+      }
+      btn.disabled = true; btn.textContent = 'Processing...';
+      out.textContent = ''; prog.style.display = 'block';
+      try {
+        const form = new FormData();
+        form.append('file', fileInput.files[0]);
+        const resp = await fetch(`/process?language=${encodeURIComponent(langSel.value)}`, {
+          method: 'POST', body: form
+        });
+        const data = await resp.json();
+        document.getElementById('text').textContent = data.text || '';
+        document.getElementById('entities').textContent = JSON.stringify(data.entities || [], null, 2);
+        document.getElementById('metadata').textContent = JSON.stringify(data.metadata || {}, null, 2);
+        document.getElementById('issues').textContent = JSON.stringify(data.issues || [], null, 2);
+        document.getElementById('classification').textContent = JSON.stringify(data.classification || {}, null, 2);
+        document.getElementById('tables').textContent = JSON.stringify(data.tables || [], null, 2);
+        document.getElementById('relations').textContent = JSON.stringify(data.relations || [], null, 2);
+        document.getElementById('kpi-ents').textContent = Array.isArray(data.entities) ? data.entities.length : 0;
+        document.getElementById('kpi-tables').textContent = Array.isArray(data.tables) ? data.tables.length : 0;
+        document.getElementById('kpi-issues').textContent = Array.isArray(data.issues) ? data.issues.length : 0;
+      } catch (e) {
+        out.textContent = 'Error: ' + (e?.message || e);
+      } finally { btn.disabled = false; btn.textContent = 'Upload & Process'; prog.style.display = 'none'; }
+    }
+    function wireDnD() {
+      const dz = document.getElementById('dropzone');
+      const fileInput = document.getElementById('file');
+      const fileName = document.getElementById('fileName');
+      dz.addEventListener('click', () => fileInput.click());
+      dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('drag'); });
+      dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+      dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('drag'); if (e.dataTransfer.files?.length) { fileInput.files = e.dataTransfer.files; fileName.textContent = e.dataTransfer.files[0].name; } });
+      fileInput.addEventListener('change', () => { if (fileInput.files?.length) { fileName.textContent = fileInput.files[0].name; } });
+    }
+    function wireTheme() { const t = document.getElementById('darkToggle'); t.addEventListener('change', () => { document.body.classList.toggle('dark', t.checked); }); }
+    window.addEventListener('DOMContentLoaded', () => { wireDnD(); wireTheme(); });
+  </script>
+  <link rel="icon" href="data:," />
+  <meta http-equiv="Cache-Control" content="no-store" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div class="title"><h1>AI Document Processing</h1><span class="badge">Demo</span></div>
+      <label class="toggle"><input type="checkbox" id="darkToggle" /> Dark mode</label>
+    </div>
+    <div class="card">
+    <form onsubmit="submitForm(event)">
+      <label for="file">Document</label>
+      <input id="file" name="file" type="file" accept="application/pdf,image/*,.doc,.docx,.eml,.msg" style="display:none" />
+      <div id="dropzone" class="dropzone">
+        <div><strong>Drag & drop</strong> a file here or click to select</div>
+        <div id="fileName" class="muted" style="margin-top:4px">No file selected</div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <div>
+          <label for="lang">Language</label>
+          <select id="lang" name="language">
+            <option value="en">English (en)</option>
+            <option value="eng">Tesseract eng</option>
+            <option value="fr">French (fr)</option>
+            <option value="de">German (de)</option>
+            <option value="es">Spanish (es)</option>
+          </select>
+        </div>
+        <div style="align-self:end">
+          <button id="submitBtn" type="submit">Upload & Process</button>
+        </div>
+      </div>
+      <div id="progress" class="progress"><span></span></div>
+    </form>
+
+    <div class="kpi">
+      <div class="item">Entities
+        <div style="font-size:22px;color:var(--fg);margin-top:2px" id="kpi-ents">0</div>
+      </div>
+      <div class="item">Tables
+        <div style="font-size:22px;color:var(--fg);margin-top:2px" id="kpi-tables">0</div>
+      </div>
+      <div class="item">Issues
+        <div style="font-size:22px;color:var(--fg);margin-top:2px" id="kpi-issues">0</div>
+      </div>
+    </div>
+
+    <div class="grid" style="margin-top:20px">
+      <div>
+        <h3>Text</h3>
+        <pre id="text" class="result"></pre>
+      </div>
+      <div>
+        <h3>Entities</h3>
+        <pre id="entities" class="result"></pre>
+      </div>
+      <div>
+        <h3>Metadata</h3>
+        <pre id="metadata" class="result"></pre>
+      </div>
+      <div>
+        <h3>Issues</h3>
+        <pre id="issues" class="result"></pre>
+      </div>
+      <div>
+        <h3>Classification</h3>
+        <pre id="classification" class="result"></pre>
+      </div>
+      <div>
+        <h3>Tables</h3>
+        <pre id="tables" class="result"></pre>
+      </div>
+      <div>
+        <h3>Relations</h3>
+        <pre id="relations" class="result"></pre>
+      </div>
+    </div>
+    <div id="output" class="muted" style="margin-top:8px"></div>
+    </div>
+  </div>
+</body>
+</html>
+
+

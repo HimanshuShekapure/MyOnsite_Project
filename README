@@ -1,0 +1,34 @@
+AI Document Processing System (Scaffold)
+
+Quickstart
+1) Create venv (Python 3.9+)
+   - python -m venv .venv && .venv\\Scripts\\activate
+2) Install deps
+   - pip install -r requirements.txt -e .
+   - (optional) python -m spacy download en_core_web_sm
+3) Run API
+   - python -m uvicorn service.api:app --host 0.0.0.0 --port 8000 --reload
+4) Test
+   - curl -F "file=@/path/to/sample.pdf" "http://localhost:8000/process?language=en"
+
+Config
+Environment variables prefixed with AIDOC_. Examples:
+ - AIDOC_ENVIRONMENT=dev
+ - AIDOC_STORAGE_BACKEND=local
+ - AIDOC_LOCAL_STORAGE_ROOT=./data
+ - AIDOC_OCR_PROVIDER=tesseract
+ - AIDOC_NER_PROVIDER=spacy
+
+Notes
+- Current OCR and NER are stubs; replace with real engines.
+- Storage is local filesystem; S3/GCS/Azure backends can be added.
+- This scaffold is built to support hot-swapping providers and horizontal scaling.
+
+Web UI
+- Visit http://localhost:8000/ to use a simple upload UI that calls /process.
+
+Tesseract installation
+- Windows: Install Tesseract OCR (e.g., from UB Mannheim builds). Add its install path (e.g., C:\Program Files\Tesseract-OCR\tesseract.exe) to PATH or set env var AIDOC_TESSERACT_CMD to the full path.
+- macOS: brew install tesseract
+- Linux (Debian/Ubuntu): sudo apt-get install tesseract-ocr
+
